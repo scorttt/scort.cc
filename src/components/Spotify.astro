@@ -11,11 +11,11 @@ import { Icon } from 'astro-icon/components';
         <div class="player-info">
             <div class="player-meta">
                 <div class="player-meta-top">
-                    <a id="status-lastfm-link" href="" target="_blank" rel="noopener noreferrer" class="player-status">
+                    <a id="status-link" href="" target="_blank" rel="noopener noreferrer" class="player-status">
                         <span class="player-status-text"></span>
                         <Icon name="lucide:square-arrow-out-up-right" size="10" />
-                    </a> <!-- "Now Playing" if lanyard has music player info, otherwise use most recent last.fm info and show "Last Played" -->
-                    <a href={`https://www.last.fm/user/scort_/library`} target="_blank" rel="noopener noreferrer" class="lastfm-link">
+                    </a> <!-- "Now Playing" if lanyard has music player info, otherwise show "Last Played" from lanyard kv -->
+                    <a href="https://www.last.fm/user/scort_/library" target="_blank" rel="noopener noreferrer" class="history-link">
                         <Icon name="lucide:history" size="12" />
                         <span>history</span>
                     </a>
@@ -38,8 +38,7 @@ import { Icon } from 'astro-icon/components';
 <script>
     import { subscribeLanyard, refreshLanyard, type LanyardData, type LanyardSpotify } from "../scripts/lanyard";
 
-    const LASTFM_URL = "https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=scort_&limit=1&format=json&api_key=faf2ed39dfc6b7683f7fa12952245142";
-    // api access is read only so hopefully not a problem?? pls dont rate limit me :(
+    const spotifySearch = (song: string, artist: string) => `https://open.spotify.com/search/${encodeURIComponent(`${song} ${artist}`)}`;
 
     let cleanup: (() => void) | null = null;
 
@@ -57,7 +56,7 @@ import { Icon } from 'astro-icon/components';
         const artist = document.querySelector(".player-artist") as HTMLElement;
         const status = document.querySelector(".player-status") as HTMLElement;
         const statusText = document.querySelector(".player-status-text") as HTMLElement;
-        const statuslastFmLink = document.getElementById("status-lastfm-link") as HTMLAnchorElement;
+        const statusLink = document.getElementById("status-link") as HTMLAnchorElement;
         const progress = document.querySelector(".player-progress-wrapper") as HTMLElement;
         const bar = document.querySelector(".player-bar") as HTMLElement;
         const elapsed = document.getElementById("time-elapsed") as HTMLElement;
@@ -133,7 +132,7 @@ import { Icon } from 'astro-icon/components';
             title.textContent = spotify.song;
             artist.textContent = spotify.artist.replaceAll("; ", ", "); // hack fix to replace semicolons with commas for multi artists
             statusText.textContent = "Now Playing";
-            statuslastFmLink.href = `https://www.last.fm/music/${encodeURIComponent(spotify.artist)}/_/${encodeURIComponent(spotify.song)}`;
+            statusLink.href = spotify.track_id ? `https://open.spotify.com/track/${spotify.track_id}` : spotifySearch(spotify.song, spotify.artist);
             progress.style.display = "flex";
 
             stopProgress();
@@ -142,13 +141,14 @@ import { Icon } from 'astro-icon/components';
                                     tickProgress(startUnix, endUnix), 1000);
         }
 
-        async function setRecent()
+        function setRecent(raw: string | undefined) // written by tools/lanyard-kv
         {
-            if (mode === "recent")
+            const key = raw ?? "";
+            if (mode === "recent" && key === currentTrackKey)
                 return;
-            
+
             mode = "recent";
-            currentTrackKey = null;
+            currentTrackKey = key;
             stopProgress();
 
             status.classList.add("inactive");
@@ -157,33 +157,27 @@ import { Icon } from 'astro-icon/components';
             progress.style.display = "none";
             bar.style.width = "0%";
 
-            try
-            {
-                const data = await fetch(LASTFM_URL).then(r => r.json());
-                if (mode !== "recent")
-                    return;
+            let track: { track_id: string | null; song: string; artist: string; album_art_url: string | null } | null = null;
+            try { track = raw ? JSON.parse(raw) : null; }
+            catch { console.error("Bad last_played value:", raw); }
 
-                const track = data?.recenttracks?.track?.[0];
-                if (!track)
-                    return;
+            title.textContent = track?.song ?? "Nothing yet";
+            artist.textContent = track?.artist.replaceAll("; ", ", ") ?? "";
+            statusLink.href = !track ? "https://www.last.fm/user/scort_/library"
+                : track.track_id ? `https://open.spotify.com/track/${track.track_id}`
+                : spotifySearch(track.song, track.artist);
 
-                title.textContent = track.name;
-                artist.textContent = track.artist?.["#text"] ?? "";
+            const image = track?.album_art_url;
 
-                const image = track.image?.find((i: any) => i.size === "large")?.["#text"];
-                art.src = image ?? "";
-                art.style.display = image ? "block" : "none";
-                placeholder.style.display = image ? "none" : "block";
-                statuslastFmLink.href = track.url;
-            }
-            catch (error)
-            {
-                console.error("Last.fm fetch failed:", error);
-            }
+            if (image)
+                art.src = image;
+
+            art.style.display = image ? "block" : "none";
+            placeholder.style.display = image ? "none" : "block";
         }
 
         const unsubscribe = subscribeLanyard((lanyard: LanyardData) =>
-            lanyard.listening_to_spotify && lanyard.spotify ? setPlaying(lanyard.spotify) : setRecent());
+            lanyard.listening_to_spotify && lanyard.spotify ? setPlaying(lanyard.spotify) : setRecent(lanyard.kv?.last_played));
 
         cleanup = () =>
         {
@@ -228,7 +222,7 @@ import { Icon } from 'astro-icon/components';
         color: var(--text-secondary);
     }
 
-    .lastfm-link {
+    .history-link {
         display: flex;
         align-items: center;
         gap: 0.25rem;
@@ -237,7 +231,7 @@ import { Icon } from 'astro-icon/components';
         transition: color 0.2s;
     }
 
-    .lastfm-link:hover {
+    .history-link:hover {
         color: var(--text-secondary);
     }
 

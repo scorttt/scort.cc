@@ -1,0 +1,11 @@
+[Unit]
+Description=Save last Spotify track to Lanyard KV
+After=network-online.target
+
+[Service]
+ExecStart=%h/lanyard-kv/lanyard-kv
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

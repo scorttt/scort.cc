@@ -31,6 +31,7 @@ export interface LanyardData
     activities: LanyardActivity[];
     listening_to_spotify: boolean;
     spotify: LanyardSpotify | null;
+    kv: Record<string, string>;
 }
 
 type Listener = (data: LanyardData) => void;
