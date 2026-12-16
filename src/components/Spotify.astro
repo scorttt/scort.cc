@@ -157,17 +157,15 @@ import { Icon } from 'astro-icon/components';
             progress.style.display = "none";
             bar.style.width = "0%";
 
-            let track: { track_id: string | null; song: string; artist: string; album_art_url: string | null } | null = null;
-            try { track = raw ? JSON.parse(raw) : null; }
-            catch { console.error("Bad last_played value:", raw); }
+            let track: { track_id: string | null; song: string; artist: string; album_art_url: string | null };
+            try { track = JSON.parse(raw ?? ""); }
+            catch { console.error("Bad last_played value:", raw); return; }
 
-            title.textContent = track?.song ?? "Nothing yet";
-            artist.textContent = track?.artist.replaceAll("; ", ", ") ?? "";
-            statusLink.href = !track ? "https://www.last.fm/user/scort_/library"
-                : track.track_id ? `https://open.spotify.com/track/${track.track_id}`
-                : spotifySearch(track.song, track.artist);
+            title.textContent = track.song;
+            artist.textContent = track.artist.replaceAll("; ", ", ");
+            statusLink.href = track.track_id ? `https://open.spotify.com/track/${track.track_id}` : spotifySearch(track.song, track.artist);
 
-            const image = track?.album_art_url;
+            const image = track.album_art_url;
 
             if (image)
                 art.src = image;
